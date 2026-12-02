@@ -255,9 +255,35 @@
 
   .reveal{opacity:0;transform:translateY(10px);transition:opacity .5s ease,transform .5s ease;}
   .reveal.in{opacity:1;transform:translateY(0);}
+
+  /* ---------- interactivity ---------- */
+  .progress{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--amber),var(--cyan));z-index:60;pointer-events:none;}
+  .card{position:relative;cursor:pointer;overflow:hidden;will-change:transform;
+    animation:cardIn .5s ease both;animation-delay:calc(min(var(--i,0),12) * 45ms);
+    transition:transform .12s ease, border-color .15s ease, box-shadow .2s ease;}
+  .card::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s;
+    background:radial-gradient(260px circle at var(--mx,50%) var(--my,0%), rgba(255,180,84,.14), transparent 70%);}
+  .card:hover::before{opacity:1;}
+  .card:hover,.card:focus-visible{border-color:var(--amber);box-shadow:0 18px 40px -22px rgba(255,180,84,.45);}
+  .card:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;}
+  .card .repo-link{display:inline-flex;transition:transform .15s ease,color .15s ease;}
+  .card:hover .repo-link{transform:translateX(3px);color:var(--amber);}
+  @keyframes cardIn{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:none;}}
+  nav.primary a.active{color:var(--amber);border-color:var(--amber);}
+  .totop{position:fixed;right:18px;bottom:18px;z-index:50;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);
+    background:var(--bg-raised);color:var(--amber);font-family:var(--font-mono);font-size:1.1rem;cursor:pointer;
+    opacity:0;pointer-events:none;transform:translateY(8px);transition:all .25s ease;}
+  .totop.show{opacity:1;pointer-events:auto;transform:none;}
+  .totop:hover{border-color:var(--amber);box-shadow:0 0 16px -4px var(--amber);}
+  .tl-item{transition:transform .2s ease;} .tl-item:hover{transform:translateX(4px);}
+  .stat{transition:background .2s;} .stat:hover{background:rgba(255,180,84,.05);}
+  .btn{transition:transform .15s ease,background .15s ease,border-color .15s ease;} .btn:hover{transform:translateY(-2px);}
+  @media (prefers-reduced-motion: reduce){ .card{animation:none;} }
 </style>
 </head>
 <body>
+<div class="progress" id="progress"></div>
+<button class="totop" id="toTop" aria-label="Back to top">&uarr;</button>
 
 <div class="topbar">
   <div class="wrap topbar-inner">
@@ -353,7 +379,7 @@
       <div><h4>Building &amp; shipping independently</h4><div class="org">24 repos in 12 months</div><p>A deliberate sprint across backend systems (NestJS/Spring Boot/FastAPI/Django), real-time infra (WebSockets, Redis GEO, Kafka), and applied AI (Claude/DeepSeek/GPT/Whisper) &mdash; each project scoped to prove one hard mechanic rather than restate a tutorial.</p></div>
     </div>
     <div class="tl-item">
-      <div class="when">2025</div>
+      <div class="when">Jan &ndash; Jul 2026</div>
       <div class="tl-rail"><div class="tl-dot"></div><div class="tl-line"></div></div>
       <div><h4>Software Engineering Intern</h4><div class="org">KPMG</div><p>Hands-on exposure to enterprise delivery workflows.</p></div>
     </div>
@@ -525,9 +551,14 @@
       grid.innerHTML = '<div class="cmdk-empty" style="grid-column:1/-1;">no projects match that filter.</div>';
       return;
     }
-    list.forEach(function(p){
+    list.forEach(function(p, idx){
       var card = document.createElement('div');
       card.className = 'card';
+      card.setAttribute('role','link'); card.tabIndex = 0;
+      card.setAttribute('aria-label', p.name + ' — open repository on GitHub');
+      card.style.setProperty('--i', idx);
+      card.addEventListener('click', function(e){ if(e.target.closest('a')) return; window.open(p.url,'_blank','noopener'); });
+      card.addEventListener('keydown', function(e){ if(e.key==='Enter' && !e.target.closest('a')){ window.open(p.url,'_blank','noopener'); } });
       var tagsHtml = p.cat.map(function(c){ return '<span class="tag cat">'+c+'</span>'; }).join('')
         + p.tech.map(function(t){ return '<span class="tag">'+t+'</span>'; }).join('');
       card.innerHTML =
@@ -643,6 +674,50 @@
     }, {threshold:.4});
     bars.forEach(function(b){ io.observe(b); });
   }
+
+  // ---------- interactivity: progress bar, back-to-top, nav highlight, card tilt/spotlight, counters ----------
+  (function(){
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var bar = document.getElementById('progress'), top = document.getElementById('toTop');
+    var links = [].slice.call(document.querySelectorAll('nav.primary a'));
+    var secs = links.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+    function onScroll(){
+      var h = document.documentElement, max = h.scrollHeight - h.clientHeight;
+      bar.style.width = (max > 0 ? (h.scrollTop / max) * 100 : 0) + '%';
+      top.classList.toggle('show', h.scrollTop > 600);
+      var cur = -1;
+      secs.forEach(function(el,i){ if(el && el.getBoundingClientRect().top < 140) cur = i; });
+      links.forEach(function(a,i){ a.classList.toggle('active', i === cur); });
+    }
+    window.addEventListener('scroll', onScroll, {passive:true}); onScroll();
+    top.addEventListener('click', function(){ window.scrollTo({top:0, behavior: reduce ? 'auto' : 'smooth'}); });
+
+    // spotlight follows cursor; slight 3D tilt (pointer devices only)
+    var grid = document.getElementById('projGrid');
+    grid.addEventListener('mousemove', function(e){
+      var c = e.target.closest('.card'); if(!c) return;
+      var r = c.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      c.style.setProperty('--mx', x + 'px'); c.style.setProperty('--my', y + 'px');
+      if(!reduce) c.style.transform = 'perspective(800px) rotateX(' + ((y/r.height - .5) * -5) + 'deg) rotateY(' + ((x/r.width - .5) * 5) + 'deg) translateY(-2px)';
+    });
+    grid.addEventListener('mouseout', function(e){
+      var c = e.target.closest('.card'); if(c && !c.contains(e.relatedTarget)) c.style.transform = '';
+    });
+
+    // count-up for the stat tiles
+    if(!reduce && 'IntersectionObserver' in window){
+      var io = new IntersectionObserver(function(entries){
+        entries.forEach(function(en){
+          if(!en.isIntersecting) return; io.unobserve(en.target);
+          var el = en.target, end = parseInt(el.textContent,10); if(isNaN(end)) return;
+          var t0 = performance.now();
+          (function tick(t){ var k = Math.min(1,(t-t0)/900); el.textContent = Math.round(end*(1-Math.pow(1-k,3)));
+            if(k<1) requestAnimationFrame(tick); })(t0);
+        });
+      }, {threshold:.6});
+      ['statProjects','statLangs','statAI'].forEach(function(id){ io.observe(document.getElementById(id)); });
+    }
+  })();
 
   // ---------- command palette ----------
   var CMDS = [];
